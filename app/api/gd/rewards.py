@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+
 from fastapi import APIRouter
 from fastapi import Response
 from gdformat import requests
@@ -9,14 +11,24 @@ from app.api.gd import response
 from app.api.gd.context import RequiresForm
 from app.api.gd.context import RequiresSession
 from app.api.gd.context import RequiresTransaction
+from app.api.interruption import ServiceInterruptionException
 
 router = APIRouter()
+
+
+def _refuse_unreadable_chk(form: Mapping[str, str]) -> None:
+    """gdformat 0.2.4 raises on a `chk` with a character outside ASCII
+    instead of returning a parse error, which would surface as a 500."""
+
+    if not form.get("chk", "").isascii():
+        raise ServiceInterruptionException(response.failure())
 
 
 @router.post("/getGJRewards.php")
 async def chests(
     form: RequiresForm, session: RequiresSession, ctx: RequiresTransaction
 ) -> Response:
+    _refuse_unreadable_chk(form)
     request = response.parse(
         requests.parse_rewards(form), secret=Secret.COMMON, form=form
     )
@@ -43,6 +55,7 @@ async def chests(
 async def challenges(
     form: RequiresForm, session: RequiresSession, ctx: RequiresTransaction
 ) -> Response:
+    _refuse_unreadable_chk(form)
     request = response.parse(
         requests.parse_challenges(form), secret=Secret.COMMON, form=form
     )
@@ -64,6 +77,7 @@ async def challenges(
 async def secret_reward(
     form: RequiresForm, session: RequiresSession, ctx: RequiresTransaction
 ) -> Response:
+    _refuse_unreadable_chk(form)
     request = response.parse(
         requests.parse_secret_reward(form), secret=Secret.COMMON, form=form
     )
